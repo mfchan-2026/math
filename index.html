@@ -1,0 +1,492 @@
+import React, { useState } from 'react';
+import { CheckCircle, XCircle, ChevronRight, Play, Info } from 'lucide-react';
+
+// 定義不同關卡的形狀頂點 (標準數學逆時針方向，0為正右方，90為正上方)
+// 為了在 SVG (Y軸向下) 呈現正確視覺，繪圖函數已做了對應處理
+const PTS4 = {
+  A: 30,
+  B: 110,
+  C: 200,
+  D: 320
+};
+
+const PTS5 = {
+  A: 30,
+  B: 90,
+  C: 150,
+  D: 210,
+  E: 310
+};
+
+// 題目資料庫 (由淺至深：1-5 四邊形，6-10 五邊形)
+const QUESTIONS = [
+  // --- 四邊形關卡 ---
+  {
+    id: 1, level: 1, points: PTS4,
+    title: "第一關：基礎認識 (四邊形)",
+    desc: "圖中明確標示了紅色的「圓心角 ∠AOB」及劣弧 AB。請選出所有對應這個圓心角的「圓周角」。",
+    arcStart: 30, arcEnd: 110,
+    options: ["只有 ∠ACB", "只有 ∠ADB", "∠ACB 及 ∠ADB", "∠OAB 及 ∠OBA"],
+    correctIndex: 2,
+    targetAngles: [['A', 'C', 'B'], ['A', 'D', 'B']],
+    feedback: "非常好！只要角的頂點在圓周上（不位於該紅色的劣弧上），並與弧的兩端點 A、B 相連，就是對應的圓周角。圖中 C, D 都在圓周的優弧上，所以都是對應的圓周角。"
+  },
+  {
+    id: 2, level: 2, points: PTS4,
+    title: "第二關：尋找特定角 (四邊形)",
+    desc: "圖中紅色標示了圓心角 ∠BOC，以下哪一個是其對應的圓周角？",
+    arcStart: 110, arcEnd: 200,
+    options: ["∠BAC", "∠BDC", "兩者皆是", "都不是"],
+    correctIndex: 2,
+    targetAngles: [['B', 'A', 'C'], ['B', 'D', 'C']],
+    feedback: "正確！弧 BC 的端點是 B 和 C。從這兩點出發連接到圓周上的其他點 (A 或 D)，所形成的 ∠BAC 和 ∠BDC 都是對應的圓周角。"
+  },
+  {
+    id: 3, level: 3, points: PTS4,
+    title: "第三關：分辨錯誤 (四邊形)",
+    desc: "觀察紅色標示的弧 CD 及圓心角 ∠COD。請問以下哪個角「不是」對應這個弧的圓周角？",
+    arcStart: 200, arcEnd: 320,
+    options: ["∠CAD", "∠CBD", "∠CBA", "以上皆是"],
+    correctIndex: 2,
+    targetAngles: [['C', 'B', 'A']], // 標示錯誤的角作解釋
+    feedback: "答對了！∠CBA 是對應弧 CA 的圓周角，而不是弧 CD。只有頂點與 C 和 D 相連的角（如 ∠CAD 和 ∠CBD）才是弧 CD 的圓周角。"
+  },
+  {
+    id: 4, level: 4, points: PTS4,
+    title: "第四關：圓心與圓周 (四邊形)",
+    desc: "老師想測試你是否能分辨圓周角的頂點位置。弧 DA 的圓周角必須在圓周上，請選出正確的圓周角。",
+    arcStart: 320, arcEnd: 30,
+    options: ["∠DBA", "∠DOA", "∠DCA", "∠DBA 及 ∠DCA"],
+    correctIndex: 3,
+    targetAngles: [['D', 'B', 'A'], ['D', 'C', 'A']],
+    feedback: "正確！∠DBA 和 ∠DCA 的頂點 B、C 都準確地落在圓周上，是圓周角。而 ∠DOA 的頂點 O 在圓心，它是圓心角。"
+  },
+  {
+    id: 5, level: 5, points: PTS4,
+    title: "第五關：反角與優弧 (四邊形)",
+    desc: "圖中紅色標示了「反角」(大於 180° 的角) ∠DOB 及其對應的優弧 DB。請問哪個是這個反角對應的圓周角？",
+    arcStart: 110, arcEnd: 320, // 逆時針 110 -> 320, 差 210度 (優弧)
+    options: ["只有 ∠DAB", "只有 ∠DCB", "兩者皆是", "都不是"],
+    correctIndex: 0,
+    targetAngles: [['D', 'A', 'B']],
+    feedback: "太棒了！反角對應的是優弧。圓周角的頂點必須位於相對應的「劣弧」(Minor Arc) 上。圖中只有 A 點位於劣弧 DB 上，所以 ∠DAB 是對應的圓周角。C點在優弧上，所以 ∠DCB 不正確。"
+  },
+
+  // --- 五邊形關卡 ---
+  {
+    id: 6, level: 6, points: PTS5,
+    title: "第六關：進入五邊形",
+    desc: "圖形變成了五邊形！圖中紅色標示了圓心角 ∠BOC，選出所有對應這個圓心角的圓周角。",
+    arcStart: 90, arcEnd: 150,
+    options: ["∠BAC 及 ∠BDC", "∠BAC, ∠BDC 及 ∠BEC", "∠BAC, ∠BDC 及 ∠BEA", "以上皆是"],
+    correctIndex: 1,
+    targetAngles: [['B', 'A', 'C'], ['B', 'D', 'C'], ['B', 'E', 'C']],
+    feedback: "好極了！五邊形雖然線條較多，但只要鎖定弧的兩端點 B、C，並找出位於圓周其餘部分的所有點 (A, D, E)，與之相連的角全都是對應的圓周角。"
+  },
+  {
+    id: 7, level: 7, points: PTS5,
+    title: "第七關：半圓的考驗 (五邊形)",
+    desc: "觀察紅色弧 AD。A 與 D 連線穿過圓心，形成半圓與平角(180°)。請問哪些是對應這個半圓的圓周角？",
+    arcStart: 30, arcEnd: 210, // 差 180度
+    options: ["∠ABD 及 ∠ACD", "∠AED", "∠ABD, ∠ACD 及 ∠AED", "都不是"],
+    correctIndex: 1,
+    targetAngles: [['A', 'E', 'D']],
+    feedback: "非常精確！半圓對應的圓心角是平角 (180°)，其圓周角必然是直角 (90°)。最重要的是，圓周角的頂點不能在紅色的弧 AD 上！因為 B 點和 C 點都落在紅色弧上，所以只有頂點在另一側的 ∠AED 才是這條紅色半圓弧對應的圓周角。"
+  },
+  {
+    id: 8, level: 8, points: PTS5,
+    title: "第八關：多重連線的干擾 (五邊形)",
+    desc: "圖中紅色標示了劣弧 CE 及其圓心角。請選出正確的圓周角組合。",
+    arcStart: 150, arcEnd: 310,
+    options: ["∠CAE 及 ∠CBE", "∠CDE 及 ∠CAE", "∠CAE, ∠CBE 及 ∠CDE", "只有 ∠CAE"],
+    correctIndex: 0,
+    targetAngles: [['C', 'A', 'E'], ['C', 'B', 'E']],
+    feedback: "完全正確！A 和 B 都在優弧上，與 C, E 相連形成的角是對應劣弧 CE 的圓周角。請注意，D 點正正位於劣弧 CE 之間，所以 ∠CDE 不是對應該劣弧的圓周角！"
+  },
+  {
+    id: 9, level: 9, points: PTS5,
+    title: "第九關：深入分析 (五邊形)",
+    desc: "觀察圓心角 ∠EOB 及其劣弧 EB。以下哪一個「不屬於」劣弧 EB 的圓周角？",
+    arcStart: 310, arcEnd: 90, // 310逆時針到90 -> 差140度 (劣弧)
+    options: ["∠ECB", "∠EDB", "∠EAB", "∠EOB"],
+    correctIndex: 2,
+    targetAngles: [['E', 'A', 'B']], // 標示錯誤的角作解釋
+    feedback: "極佳的觀察力！A 點剛好位於劣弧 EB 的軌跡上。因此，∠EAB 是對應另一邊的「優弧 EB」的圓周角 (必定為鈍角)，而不是劣弧 EB 的圓周角。"
+  },
+  {
+    id: 10, level: 10, points: PTS5,
+    title: "第十關：終極挑戰 (五邊形)",
+    desc: "綜合挑戰：觀察紅色標示的「反角」(Reflex) ∠COA 及其對應的優弧 (Major arc) CA。以下敘述何者正確？",
+    arcStart: 150, arcEnd: 30, // 逆時針 150 -> 30, 差 240度 (優弧)
+    options: [
+      "∠CBA 是其對應的圓周角",
+      "∠CDA 是其對應的圓周角",
+      "∠CEA 是其對應的圓周角",
+      "後兩者皆是"
+    ],
+    correctIndex: 0,
+    targetAngles: [['C', 'B', 'A']],
+    feedback: "恭喜通關！這題非常考驗觀念。反角對應的是優弧，而它的圓周角頂點必須落在相對的「劣弧」上。圖中只有 B 點位於劣弧 CA 上，因此 ∠CBA 才是正確答案！你已徹底掌握圓心角與圓周角的精髓！"
+  }
+];
+
+export default function App() {
+  const [step, setStep] = useState('intro');
+  const [currentQIndex, setCurrentQIndex] = useState(0);
+  const [selectedOption, setSelectedOption] = useState(null);
+  const [isAnswered, setIsAnswered] = useState(false);
+  const [score, setScore] = useState(0);
+
+  const q = QUESTIONS[currentQIndex];
+
+  const handleStart = () => {
+    setStep('game');
+    setCurrentQIndex(0);
+    setScore(0);
+    resetTurn();
+  };
+
+  const resetTurn = () => {
+    setSelectedOption(null);
+    setIsAnswered(false);
+  };
+
+  const handleSelect = (index) => {
+    if (isAnswered) return;
+    setSelectedOption(index);
+    setIsAnswered(true);
+    if (index === q.correctIndex) {
+      setScore(prev => prev + 1);
+    }
+  };
+
+  const handleNext = () => {
+    if (currentQIndex < QUESTIONS.length - 1) {
+      setCurrentQIndex(prev => prev + 1);
+      resetTurn();
+    } else {
+      setStep('result');
+    }
+  };
+
+  // SVG Drawing Helpers
+  const cx = 200;
+  const cy = 200;
+  const r = 140;
+
+  // 取得特定角度在圓周上的座標
+  const getCoord = (angleDeg, radius = r) => {
+    const rad = angleDeg * Math.PI / 180;
+    return {
+      x: cx + radius * Math.cos(rad),
+      y: cy - radius * Math.sin(rad) // SVG Y軸向下，所以使用減法以符合常規數學視覺
+    };
+  };
+
+  // 畫圓弧的通用函數
+  const drawArc = (startAngle, endAngle, radius = r, isSector = false) => {
+    let diff = endAngle - startAngle;
+    if (diff < 0) diff += 360;
+    const largeArcFlag = diff > 180 ? 1 : 0;
+    const sweepFlag = 0; // CCW mathematically corresponds to 0 in this SVG setup
+    
+    const start = getCoord(startAngle, radius);
+    const end = getCoord(endAngle, radius);
+
+    if (isSector) {
+      return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArcFlag} ${sweepFlag} ${end.x} ${end.y} Z`;
+    }
+    return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArcFlag} ${sweepFlag} ${end.x} ${end.y}`;
+  };
+
+  // 在任意頂點畫出內角弧線標示
+  const drawVertexAngleArc = (v, p1, p2, radius = 30) => {
+    const a1 = Math.atan2(p1.y - v.y, p1.x - v.x);
+    const a2 = Math.atan2(p2.y - v.y, p2.x - v.x);
+    
+    // 利用向量外積判斷內角的繪製方向 (確保不畫出優角)
+    const cross = (p1.x - v.x) * (p2.y - v.y) - (p1.y - v.y) * (p2.x - v.x);
+    const sweepFlag = cross > 0 ? 1 : 0;
+
+    const startX = v.x + radius * Math.cos(a1);
+    const startY = v.y + radius * Math.sin(a1);
+    const endX = v.x + radius * Math.cos(a2);
+    const endY = v.y + radius * Math.sin(a2);
+
+    return `M ${startX} ${startY} A ${radius} ${radius} 0 0 ${sweepFlag} ${endX} ${endY}`;
+  };
+
+  // 生成背景連線 (只繪製多邊形的周界，移除內部對角線及圓心輔助線)
+  const renderBackgroundLines = () => {
+    if (!q) return null;
+    const labels = Object.keys(q.points);
+    const lines = [];
+    
+    for (let i = 0; i < labels.length; i++) {
+      const p1 = getCoord(q.points[labels[i]]);
+      // 連結到下一個相鄰的點
+      const nextLabel = labels[(i + 1) % labels.length];
+      const p2 = getCoord(q.points[nextLabel]);
+      
+      // 只畫多邊形的邊框
+      lines.push(
+        <line 
+          key={`edge-${i}`} 
+          x1={p1.x} y1={p1.y} 
+          x2={p2.x} y2={p2.y} 
+          stroke="#d1d5db" 
+          strokeWidth="2" 
+        />
+      );
+    }
+    return lines;
+  };
+
+  // 繪製高亮的圓周角 (綠色線條及綠色角度標示)
+  const renderTargetAngles = () => {
+    if (!isAnswered || selectedOption !== q.correctIndex) return null;
+    if (!q.targetAngles) return null;
+
+    return q.targetAngles.map((triplet, idx) => {
+      const p1 = getCoord(q.points[triplet[0]]);
+      const v = getCoord(q.points[triplet[1]]); // 角的頂點
+      const p2 = getCoord(q.points[triplet[2]]);
+      return (
+        <g key={`target-${idx}`}>
+          {/* 圓周角的兩邊 */}
+          <line x1={v.x} y1={v.y} x2={p1.x} y2={p1.y} stroke="#22c55e" strokeWidth="4" strokeLinecap="round" />
+          <line x1={v.x} y1={v.y} x2={p2.x} y2={p2.y} stroke="#22c55e" strokeWidth="4" strokeLinecap="round" />
+          {/* 圓周角的角度標示 (頂點處的弧) */}
+          <path d={drawVertexAngleArc(v, p1, p2, 28)} fill="none" stroke="#22c55e" strokeWidth="4" strokeLinecap="round" />
+          {/* 突顯頂點 */}
+          <circle cx={v.x} cy={v.y} r="6" fill="#22c55e" stroke="#fff" strokeWidth="2" />
+        </g>
+      );
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans selection:bg-blue-200 pb-10">
+      
+      {/* Header */}
+      <header className="bg-white shadow-sm border-b border-slate-200 p-4 sticky top-0 z-10">
+        <div className="max-w-5xl mx-auto flex items-center justify-between">
+          <div className="flex items-center space-x-2 text-blue-600">
+            <Info className="w-6 h-6" />
+            <h1 className="text-xl font-bold">圓周角與圓心角探索平台</h1>
+          </div>
+          {step === 'game' && (
+            <div className="text-sm font-medium bg-blue-100 text-blue-800 px-3 py-1 rounded-full">
+              關卡 {currentQIndex + 1} / 10
+            </div>
+          )}
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto p-4 md:p-6 mt-4">
+        {/* Intro Screen */}
+        {step === 'intro' && (
+          <div className="bg-white rounded-2xl shadow-xl p-6 md:p-12 text-center max-w-2xl mx-auto border border-slate-100 mt-10">
+            <h2 className="text-2xl md:text-3xl font-bold mb-6 text-slate-800">歡迎來到幾何探索挑戰！</h2>
+            <p className="text-base md:text-lg text-slate-600 mb-8 leading-relaxed text-left md:text-center">
+              在這個互動平台中，你將面對一個圓內接幾何圖形。<br className="hidden md:block"/>
+              老師為你準備了 10 道題目（前5關為四邊形，後5關為五邊形），考驗你能否撥開雲霧，準確找出一條弧所對應的<b>圓心角</b>與<b>圓周角</b>。
+            </p>
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-5 mb-8 text-amber-800 text-sm md:text-base text-left">
+              <p className="font-bold mb-2">💡 重點溫習：</p>
+              <ul className="list-disc pl-5 space-y-2">
+                <li><span className="text-red-600 font-bold">圓心角</span>的頂點必然在圓心 <span className="font-bold">O</span>。</li>
+                <li><span className="text-green-600 font-bold">圓周角</span>的頂點必然在 <span className="font-bold">圓周軌跡上</span>。</li>
+                <li>最重要的一點：圓周角的頂點<b>絕不能</b>落在該角所對應的弧線上！</li>
+              </ul>
+            </div>
+            <button 
+              onClick={handleStart}
+              className="inline-flex items-center px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold rounded-full transition-transform hover:scale-105 active:scale-95 shadow-lg shadow-blue-200"
+            >
+              <Play className="w-6 h-6 mr-2" /> 開始挑戰
+            </button>
+          </div>
+        )}
+
+        {/* Result Screen */}
+        {step === 'result' && (
+          <div className="bg-white rounded-2xl shadow-xl p-8 md:p-12 text-center max-w-2xl mx-auto border border-slate-100 mt-10">
+            <h2 className="text-3xl font-bold mb-4 text-slate-800">挑戰完成！</h2>
+            <div className="text-7xl mb-6">
+              {score >= 8 ? '🏆' : score >= 5 ? '👍' : '💪'}
+            </div>
+            <p className="text-3xl font-bold text-blue-600 mb-3">總得分：{score} / 10</p>
+            <p className="text-lg text-slate-600 mb-10">
+              {score === 10 ? "滿分完美！你已經具有鷹眼般的幾何洞察力！" : 
+               score >= 7 ? "表現出色！觀念非常清晰，只差一點點就完美了！" : 
+               "繼續努力！幾何圖形需要多加觀察，重新挑戰一次拿下高分吧！"}
+            </p>
+            <button 
+              onClick={handleStart}
+              className="px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold rounded-full transition-colors shadow-md"
+            >
+              重新挑戰
+            </button>
+          </div>
+        )}
+
+        {/* Game Screen */}
+        {step === 'game' && q && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10">
+            
+            {/* Left: SVG Canvas (Responsive for iPad/Mobile) */}
+            <div className="bg-white p-2 md:p-6 rounded-3xl shadow-lg border border-slate-100 flex items-center justify-center min-h-[320px] md:min-h-[450px]">
+              <svg viewBox="0 0 400 400" className="w-full h-auto max-w-[400px] bg-slate-50 rounded-2xl">
+                
+                {/* 圓形背景 */}
+                <circle cx={cx} cy={cy} r={r} fill="white" stroke="#9ca3af" strokeWidth="2.5" />
+                
+                {/* 背景線條 (只保留多邊形邊框) */}
+                {renderBackgroundLines()}
+
+                {/* 標示正確的圓周角 (綠色，答對時顯示) */}
+                {renderTargetAngles()}
+
+                {/* 高亮顯示的圓心角扇形區域 (淡紅色) */}
+                <path 
+                  d={drawArc(q.arcStart, q.arcEnd, r, true)} 
+                  fill="rgba(239, 68, 68, 0.12)" 
+                />
+                
+                {/* 圓心到弧兩端的紅線 (圓心角的兩邊) */}
+                <line x1={cx} y1={cy} x2={getCoord(q.arcStart).x} y2={getCoord(q.arcStart).y} stroke="#ef4444" strokeWidth="3" />
+                <line x1={cx} y1={cy} x2={getCoord(q.arcEnd).x} y2={getCoord(q.arcEnd).y} stroke="#ef4444" strokeWidth="3" />
+
+                {/* 高亮圓心角的角度弧線 (明確標示圓心角位置) */}
+                <path 
+                  d={drawArc(q.arcStart, q.arcEnd, 25, false)} 
+                  fill="none" 
+                  stroke="#ef4444" 
+                  strokeWidth="4" 
+                  strokeLinecap="round"
+                />
+
+                {/* 高亮顯示的圓弧邊緣 (紅色) */}
+                <path 
+                  d={drawArc(q.arcStart, q.arcEnd, r, false)} 
+                  fill="none" 
+                  stroke="#ef4444" 
+                  strokeWidth="6" 
+                  strokeLinecap="round"
+                />
+
+                {/* 圓心 O */}
+                <circle cx={cx} cy={cy} r="5" fill="#1e293b" />
+                <text x={cx - 18} y={cy + 6} fontSize="18" fontWeight="bold" fill="#1e293b">O</text>
+
+                {/* 圓周上的點與文字標籤 */}
+                {Object.keys(q.points).map(label => {
+                  const coord = getCoord(q.points[label]);
+                  // 將文字標籤往外推算
+                  const rad = q.points[label] * Math.PI / 180;
+                  const lx = cx + (r + 24) * Math.cos(rad);
+                  const ly = cy - (r + 24) * Math.sin(rad);
+
+                  // 強調該題的起始或終點弧線端點
+                  const isEndPoint = q.points[label] === q.arcStart || q.points[label] === q.arcEnd;
+
+                  return (
+                    <g key={label}>
+                      <circle 
+                        cx={coord.x} 
+                        cy={coord.y} 
+                        r={isEndPoint ? "7" : "5"} 
+                        fill={isEndPoint ? "#ef4444" : "#3b82f6"} 
+                        stroke="#fff"
+                        strokeWidth="2"
+                      />
+                      <text 
+                        x={lx} 
+                        y={ly} 
+                        fontSize="20" 
+                        fontWeight="bold" 
+                        fill={isEndPoint ? "#ef4444" : "#1e40af"}
+                        textAnchor="middle"
+                        alignmentBaseline="middle"
+                      >
+                        {label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+
+            {/* Right: Question and Interaction */}
+            <div className="flex flex-col">
+              <div className="mb-5 md:mb-6">
+                <h2 className="text-xl md:text-2xl font-bold text-slate-800 mb-3">{q.title}</h2>
+                <p className="text-base md:text-lg text-slate-700 bg-white p-4 md:p-5 rounded-xl border border-slate-200 shadow-sm leading-relaxed">
+                  {q.desc}
+                </p>
+              </div>
+
+              <div className="flex-1 flex flex-col space-y-3 mb-6">
+                {q.options.map((opt, idx) => {
+                  let btnStateClass = "bg-white border-slate-200 hover:border-blue-400 hover:bg-blue-50 text-slate-700 shadow-sm";
+                  let icon = null;
+
+                  if (isAnswered) {
+                    if (idx === q.correctIndex) {
+                      btnStateClass = "bg-green-50 border-green-500 text-green-900 font-bold shadow-md ring-2 ring-green-200";
+                      icon = <CheckCircle className="w-6 h-6 text-green-600 ml-auto" />;
+                    } else if (idx === selectedOption) {
+                      btnStateClass = "bg-red-50 border-red-300 text-red-800 opacity-80";
+                      icon = <XCircle className="w-6 h-6 text-red-500 ml-auto" />;
+                    } else {
+                      btnStateClass = "bg-slate-50 border-slate-200 text-slate-400 opacity-50";
+                    }
+                  }
+
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => handleSelect(idx)}
+                      disabled={isAnswered}
+                      className={`flex items-center text-left w-full p-4 md:p-5 rounded-2xl border-2 transition-all duration-200 ${btnStateClass} active:scale-[0.98]`}
+                    >
+                      <span className={`w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center font-bold mr-4 shrink-0 transition-colors ${
+                        isAnswered && idx === q.correctIndex ? 'bg-green-200 text-green-800' : 'bg-slate-100 text-slate-500'
+                      }`}>
+                        {String.fromCharCode(65 + idx)}
+                      </span>
+                      <span className="text-base md:text-lg font-medium">{opt}</span>
+                      {icon}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Feedback Area */}
+              <div className={`transition-all duration-500 ease-in-out overflow-hidden ${isAnswered ? 'max-h-[400px] opacity-100' : 'max-h-0 opacity-0'}`}>
+                {isAnswered && (
+                  <div className={`p-5 md:p-6 rounded-2xl mb-2 flex flex-col shadow-sm ${selectedOption === q.correctIndex ? 'bg-green-100 text-green-900 border border-green-300' : 'bg-amber-100 text-amber-900 border border-amber-300'}`}>
+                    <div className="font-bold mb-2 text-lg md:text-xl flex items-center">
+                      {selectedOption === q.correctIndex ? '🎉 答對了！' : '🤔 再想一想！'}
+                    </div>
+                    <p className="leading-relaxed text-base md:text-lg mb-4">{q.feedback}</p>
+                    
+                    <button 
+                      onClick={handleNext}
+                      className="self-end flex items-center px-6 py-3 bg-slate-800 hover:bg-slate-900 text-white rounded-xl transition-transform hover:scale-105 active:scale-95 font-bold text-base md:text-lg shadow-md"
+                    >
+                      {currentQIndex < QUESTIONS.length - 1 ? '進入下一關' : '查看總成績'}
+                      <ChevronRight className="w-5 h-5 ml-1" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
